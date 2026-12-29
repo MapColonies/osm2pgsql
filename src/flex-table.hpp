@@ -342,11 +342,9 @@ private:
     /// SQL pieces comparing a history row (h) with its live row (b).
     struct history_comparison_t
     {
-        std::string match;         ///< h and b have the same ids
-        std::string match_deleted; ///< d and b have the same ids
-        std::string ids;           ///< id columns of h
-        std::string hist;          ///< compared columns of h
-        std::string live;          ///< compared columns of b
+        std::string match; ///< h and b have the same ids
+        std::string hist;  ///< compared columns of h
+        std::string live;  ///< compared columns of b
     };
 
     history_comparison_t history_comparison() const;
@@ -392,7 +390,17 @@ public:
       m_copy_mgr(copy_thread), m_history_copy_mgr(copy_thread)
     {
         if (table->has_history()) {
-            m_target->set_history(table->full_history_name());
+            // create_only columns are left to the history table's own
+            // defaults, as on the COPY into it: a generated column refuses
+            // a value.
+            std::vector<std::string> columns;
+            for (auto const &column : table->columns()) {
+                if (!column.create_only()) {
+                    columns.push_back(column.name());
+                }
+            }
+            m_target->set_history(table->full_history_name(),
+                                  std::move(columns));
             m_history_target = std::make_shared<db_target_descr_t>(
                 table->schema(), table->history_name(),
                 table->id_column_names(),

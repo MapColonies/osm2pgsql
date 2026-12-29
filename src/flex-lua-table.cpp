@@ -548,12 +548,15 @@ partition_spec_t parse_partition(lua_State *lua_state,
         }
     } else if (spec.method == "hash") {
         lua_getfield(lua_state, -1, "count");
+        constexpr double max_hash_partitions = 1024;
         auto const count = lua_tonumber(lua_state, -1);
+        // Range is checked before the cast, which is undefined out of range.
         if (!lua_isnumber(lua_state, -1) || count < 2 ||
+            count > max_hash_partitions ||
             count != static_cast<double>(static_cast<int>(count))) {
             throw fmt_error("Hash partitioning in table '{}' needs 'count'"
-                            " set to an integer of 2 or more.",
-                            table.name());
+                            " set to an integer from 2 to {}.",
+                            table.name(), max_hash_partitions);
         }
         spec.count = static_cast<int>(count);
         lua_pop(lua_state, 1);
@@ -593,10 +596,43 @@ void check_unique_indexes(flex_table_t const &table)
     }
 }
 
+/**
+ * A create drops each history table, so a history table must not have the
+ * name of a table the config defines.
+ */
+void check_history_names(std::vector<flex_table_t> const &tables,
+                         flex_table_t const &new_table)
+{
+    for (auto const &table : tables) {
+        if (&table == &new_table || table.schema() != new_table.schema()) {
+            continue;
+        }
+        if (new_table.has_history() &&
+            table.name() == new_table.history_name()) {
+            throw fmt_error("The history table of table '{}' would be named"
+                            " '{}', like another table in the config.",
+                            new_table.name(), table.name());
+        }
+        if (table.has_history() && table.history_name() == new_table.name()) {
+            throw fmt_error("Table '{}' has the name of the history table of"
+                            " table '{}'.",
+                            new_table.name(), table.name());
+        }
+    }
+}
+
 void setup_flex_table_partitions(lua_State *lua_state, flex_table_t *table)
 {
     table->set_partition(
         parse_partition(lua_state, *table, "partition", false));
+
+    // The geometry check is a row trigger, which PostgreSQL 12 refuses on
+    // a partitioned table.
+    if (table->partition().enabled() && get_database_version() < 130000) {
+        throw fmt_error("Table '{}' sets 'partition', which needs PostgreSQL"
+                        " 13 or later.",
+                        table->name());
+    }
 
     auto history_spec =
         parse_partition(lua_state, *table, "history_partition", true);
@@ -630,6 +666,7 @@ int setup_flex_table(lua_State *lua_state, std::vector<flex_table_t> *tables,
                              append_mode);
     setup_flex_table_indexes(lua_state, &new_table, updatable);
     setup_flex_table_history(lua_state, &new_table, default_history);
+    check_history_names(*tables, new_table);
     setup_flex_table_partitions(lua_state, &new_table);
 
     void *ptr = lua_newuserdata(lua_state, sizeof(std::size_t));

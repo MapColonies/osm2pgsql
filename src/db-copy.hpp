@@ -49,9 +49,21 @@ public:
     std::string const &id() const noexcept { return m_id; }
     std::string const &rows() const noexcept { return m_rows; }
     std::string const &history() const noexcept { return m_history; }
+    std::vector<std::string> const &history_columns() const noexcept
+    {
+        return m_history_columns;
+    }
 
     void set_rows(std::string rows) { m_rows = std::move(rows); }
-    void set_history(std::string history) { m_history = std::move(history); }
+    /**
+     * Move deleted rows to this history table, naming these columns (all
+     * columns of the table, without valid_to) in both tables.
+     */
+    void set_history(std::string history, std::vector<std::string> columns)
+    {
+        m_history = std::move(history);
+        m_history_columns = std::move(columns);
+    }
 
     /**
      * Check if the buffer would use exactly the same copy operation.
@@ -74,6 +86,8 @@ private:
     std::string m_rows;
     /// Qualified name of the history table (when empty: history disabled)
     std::string m_history;
+    /// Columns copied to the history table
+    std::vector<std::string> m_history_columns;
 };
 
 /**
@@ -93,7 +107,7 @@ public:
     void add(osmid_t osm_id) { m_deletables.push_back(osm_id); }
 
     void delete_rows(std::string const &table, std::string const &column,
-                     std::string const &history,
+                     db_target_descr_t const &target,
                      pg_conn_t const &db_connection);
 
     bool is_full() const noexcept { return m_deletables.size() > MAX_ENTRIES; }
@@ -139,7 +153,7 @@ public:
     }
 
     void delete_rows(std::string const &table, std::string const &column,
-                     std::string const &history,
+                     db_target_descr_t const &target,
                      pg_conn_t const &db_connection);
 
     bool is_full() const noexcept { return m_deletables.size() > MAX_ENTRIES; }
@@ -147,7 +161,7 @@ public:
 private:
     void move_rows_to_history(std::string const &table,
                               std::string const &column,
-                              std::string const &history,
+                              db_target_descr_t const &target,
                               pg_conn_t const &db_connection);
 
     /// Vector with object to delete before copying
@@ -210,7 +224,7 @@ public:
         if (m_deleter.has_data()) {
             m_deleter.delete_rows(
                 qualified_name(target->schema(), target->name()), target->id(),
-                target->history(), db_connection);
+                *target, db_connection);
         }
     }
 

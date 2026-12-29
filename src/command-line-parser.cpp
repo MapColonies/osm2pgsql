@@ -180,6 +180,11 @@ void check_options_output_null(CLI::App const &app)
 
 void check_options_output_pgsql(CLI::App const &app, options_t *options)
 {
+    if (app.count("--history")) {
+        throw std::runtime_error{"Option --history does not work with 'pgsql'"
+                                 " output"};
+    }
+
     if (app.count("--latlong") + app.count("--merc") + app.count("--proj") >
         1) {
         throw std::runtime_error{"You can only use one of --latlong, -l, "
@@ -346,8 +351,8 @@ options_t parse_command_line(int argc, char *argv[])
 
     // --history
     app.add_flag("--history", options.history)
-        ->description("Keep history for every flex table that does not set"
-                      " 'history' itself.")
+        ->description("Keep history for every flex table that has ids and"
+                      " does not set 'history' itself.")
         ->group("Output options");
 
     // ----------------------------------------------------------------------

@@ -348,6 +348,11 @@ std::vector<std::string> flex_table_t::build_sql_create_history_indexes() const
                                    tablespace));
     }
 
+    // The clean-up after every run selects the rows it superseded by
+    // valid_to.
+    sqls.push_back(fmt::format(R"(CREATE INDEX ON {} USING BTREE ("valid_to"){})",
+                               full_history_name(), tablespace));
+
     return sqls;
 }
 
@@ -374,7 +379,6 @@ flex_table_t::history_comparison_t
 flex_table_t::history_comparison() const
 {
     history_comparison_t cmp;
-    util::string_joiner_t ids{','};
     util::string_joiner_t hist{','};
     util::string_joiner_t live{','};
 
@@ -383,12 +387,8 @@ flex_table_t::history_comparison() const
             column.type() == table_column_type::id_num) {
             if (!cmp.match.empty()) {
                 cmp.match += " AND ";
-                cmp.match_deleted += " AND ";
             }
             cmp.match += fmt::format(R"(h."{0}" = b."{0}")", column.name());
-            cmp.match_deleted +=
-                fmt::format(R"(d."{0}" = b."{0}")", column.name());
-            ids.add(fmt::format(R"(h."{}")", column.name()));
             continue;
         }
         if (column.create_only() || column.name() == "valid_from") {
@@ -398,7 +398,6 @@ flex_table_t::history_comparison() const
         live.add(fmt::format(R"(b."{}")", column.name()));
     }
 
-    cmp.ids = ids();
     cmp.hist = hist();
     cmp.live = live();
     return cmp;
@@ -418,15 +417,21 @@ std::string flex_table_t::build_sql_dedup_history(osmium::Timestamp first,
     // history row, which ends exactly where the live row begins, is dropped
     // and the live row takes over its valid_from, so the timeline has no
     // gap. Only rows superseded in this run (by valid_to) are looked at.
+    // An object can have several rows, so only the live row that matched
+    // is updated, found by its physical location. Rows are compared as
+    // text, because some column types (json, xml, point) have no equality
+    // operator.
     return fmt::format(
         R"(WITH d AS (DELETE FROM {0} h USING {1} b WHERE {2})"
         R"( AND h."valid_to" = b."valid_from")"
         R"( AND h."valid_to" BETWEEN '{3}' AND '{4}')"
-        R"( AND ROW({5}) IS NOT DISTINCT FROM ROW({6}))"
-        R"( RETURNING {7}, h."valid_from"))"
-        R"( UPDATE {1} b SET "valid_from" = d."valid_from" FROM d WHERE {8})",
+        R"( AND ROW({5})::text = ROW({6})::text)"
+        R"( RETURNING b.tableoid AS live_tableoid, b.ctid AS live_ctid,)"
+        R"( h."valid_from"))"
+        R"( UPDATE {1} b SET "valid_from" = d."valid_from" FROM d)"
+        R"( WHERE b.tableoid = d.live_tableoid AND b.ctid = d.live_ctid)",
         full_history_name(), full_name(), cmp.match, first.to_iso(),
-        last.to_iso(), cmp.hist, cmp.live, cmp.ids, cmp.match_deleted);
+        last.to_iso(), cmp.hist, cmp.live);
 }
 
 std::string
@@ -447,7 +452,7 @@ flex_table_t::build_sql_count_dropped_changes(osmium::Timestamp first,
         R"(SELECT count(*) FROM {0} h JOIN {1} b ON {2})"
         R"( WHERE h."valid_from" = h."valid_to")"
         R"( AND h."valid_to" BETWEEN '{3}' AND '{4}')"
-        R"( AND ROW({5}) IS DISTINCT FROM ROW({6}))",
+        R"( AND ROW({5})::text <> ROW({6})::text)",
         full_history_name(), full_name(), cmp.match, first.to_iso(),
         last.to_iso(), cmp.hist, cmp.live);
 }
@@ -658,11 +663,15 @@ void table_connection_t::start(pg_conn_t const &db_connection,
                      true)) {
                 db_connection.exec(sql);
             }
-            for (auto const &sql : table().build_sql_create_history_indexes()) {
-                db_connection.exec(sql);
-            }
         }
     } else {
+        if (table().has_history() &&
+            !has_table(table().schema(), table().history_name())) {
+            throw fmt_error("Table '{}' has history enabled, but its history"
+                            " table '{}' does not exist. History can only be"
+                            " turned on for a table by a new import.",
+                            table().name(), table().history_name());
+        }
         for (auto const &sql : table().build_sql_create_partitions(
                  table().partition(), table().name(), false)) {
             db_connection.exec(sql);
@@ -792,6 +801,15 @@ void table_connection_t::stop(pg_conn_t const &db_connection, bool updateable,
                      index.columns());
             auto const sql = index.create_index(
                 qualified_name(table().schema(), table().name()));
+            db_connection.exec(sql);
+        }
+    }
+
+    if (table().has_history()) {
+        // Built after the load, so a history filled on create (backfill)
+        // isn't written into indexed tables.
+        log_info("Creating indexes on table '{}'...", table().history_name());
+        for (auto const &sql : table().build_sql_create_history_indexes()) {
             db_connection.exec(sql);
         }
     }

@@ -831,8 +831,14 @@ int output_flex_t::table_insert()
 
     auto *copy_mgr = earlier_version ? table_connection.history_copy_mgr()
                                      : table_connection.copy_mgr();
+    // A later version can carry an older timestamp. Ending the version
+    // where it began keeps the range valid; the clean-up then drops the
+    // empty row, as on an append.
+    auto const valid_to =
+        earlier_version ? std::max(m_history_valid_to, object.timestamp())
+                        : osmium::Timestamp{};
     if (earlier_version) {
-        table_connection.new_history_line(m_history_valid_to);
+        table_connection.new_history_line(valid_to);
     } else {
         table_connection.new_line();
     }
@@ -856,7 +862,7 @@ int output_flex_t::table_insert()
             }
         }
         if (earlier_version) {
-            copy_mgr->add_column(m_history_valid_to.to_iso());
+            copy_mgr->add_column(valid_to.to_iso());
         }
         table_connection.increment_insert_counter();
     } catch (not_null_exception_t const &e) {
