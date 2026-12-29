@@ -324,3 +324,30 @@ Feature: A create with history reads several versions of an object
             """
         And there are no tables osm2pgsql_test_points, osm2pgsql_test_points_history
         And table planet_osm_nodes is empty
+
+    Scenario: A history file with a relation fails
+        Given the lua style
+            """
+            local lines = osm2pgsql.define_way_table('osm2pgsql_test_lines', {
+                { column = 'name', type = 'text' },
+            }, { history = true })
+
+            function osm2pgsql.process_way(object)
+                lines:insert({ name = object.tags.name })
+            end
+            """
+        And the OSM history data
+            """
+            n1 v1 dV t2024-01-01T00:00:00Z x10.0 y10.0
+            n2 v1 dV t2024-01-01T00:00:00Z x10.1 y10.0
+            w20 v1 dV t2024-01-01T00:00:00Z Tname=road Nn1,n2
+            r30 v1 dV t2024-01-01T00:00:00Z Ttype=route,name=bus Mw20@
+            """
+        When running osm2pgsql flex with parameters
+            | --slim | -c | -x |
+        Then execution fails
+        And the error output contains
+            """
+            The history file holds relation 30. History can't be filled from relations: a history file must hold only nodes and ways.
+            """
+

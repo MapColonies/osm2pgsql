@@ -26,10 +26,17 @@ Feature: History of tables with typed ids
             n1 v1 dV t2024-01-01T00:00:00Z x10.0 y10.0
             n2 v1 dV t2024-01-01T00:00:00Z x10.1 y10.0
             w20 v1 dV t2024-01-01T00:00:00Z Tname=road Nn1,n2
-            r30 v1 dV t2024-01-01T00:00:00Z Ttype=route,name=bus Mw20@
             """
         When running osm2pgsql flex with parameters
             | --slim | -c | -x |
+        Then execution is successful
+
+        Given the OSM data
+            """
+            r30 v1 dV t2024-01-01T00:00:00Z Ttype=route,name=bus Mw20@
+            """
+        When running osm2pgsql flex with parameters
+            | --slim | -a |
         Then execution is successful
 
         Given the OSM data

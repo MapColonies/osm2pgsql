@@ -329,9 +329,8 @@ New imports
     has the `HistoricalInformation` feature, or a file named or typed as
     `.osh` (such as `.osh.opl`, or **-r osh.opl** for stdin). Otherwise the
     import fails before it writes any data. The earlier versions of nodes
-    and ways in the file fill the history tables. Earlier versions of
-    relations are not read, so tables built from relations get no history
-    from the file. A history file with one version per object is accepted,
+    and ways in the file fill the history tables. A history file must not
+    hold relations: the import fails at the first one. A history file with one version per object is accepted,
     and history starts empty. Updates (**\--append**) read change files and
     are not affected.
 

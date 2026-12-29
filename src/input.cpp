@@ -220,6 +220,16 @@ public:
             return;
         }
 
+        // History of relations would need member ways located at each
+        // relation version's time, which the backfill doesn't do. Our
+        // change source emits no relations, so one here is unexpected.
+        if (object->type() == osmium::item_type::relation) {
+            throw fmt_error("The history file holds relation {}. History"
+                            " can't be filled from relations: a history"
+                            " file must hold only nodes and ways.",
+                            object->id());
+        }
+
         if (has_latest()) {
             auto &latest = latest_version();
             if (latest.type() == object->type() &&
