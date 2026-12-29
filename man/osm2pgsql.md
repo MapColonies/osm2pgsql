@@ -193,6 +193,17 @@ mandatory for short options too.
     `/usr/share/osm2pgsql/default.style`, for other outputs there is no
     default.)
 
+\--history
+:   Keep history for every **flex** table that has ids and does not set
+    `history` itself. Set `history = false` in a table definition to leave it
+    out. Needs **\--extra-attributes**, and a new import needs a history
+    file as input. The setting is stored in the
+    database on import and used again on every update, so it does not have
+    to be repeated with **\--append**. It can't be added later: an
+    **\--append** with **\--history** on a database imported without it
+    fails, and the stored setting can't be turned off after the import. See **HISTORY**
+    below.
+
 # PGSQL OUTPUT OPTIONS
 
 \--tablespace-main-data=TABLESPC
@@ -290,6 +301,51 @@ mandatory for short options too.
 
 \--number-processes=THREADS
 :   Specifies the number of parallel threads used for certain operations.
+
+# HISTORY
+
+With history, a **flex** table keeps every version of its rows that an
+update replaced or deleted.
+
+Tables and columns
+:   Each table with history gets a table named `<table>_history` in the same
+    schema, with the same columns. The table gets a `valid_from` column, and
+    the history table also gets `valid_to` and a generated `validity` range
+    (`[valid_from, valid_to)`). These three names can't be used as column
+    names in the Lua config. The current version of a row is in the table,
+    with no `valid_to`.
+
+Time
+:   `valid_from` and `valid_to` are the timestamps of the OSM object
+    versions, which is why history needs **\--extra-attributes**. A row is
+    valid from the timestamp of the version that wrote it until the
+    timestamp of the version that replaced or deleted it. An update that
+    changes nothing in a row keeps its earlier `valid_from`.
+
+New imports
+:   A new import (**\--create**, the default) drops each `<table>_history`
+    with its table, so all history gathered so far is lost. The drop is
+    `CASCADE`, so it also drops every view on the table or its history
+    table. If any table has history, every input file must be an OSM
+    history file sorted by type, id and version: a PBF file whose header
+    has the `HistoricalInformation` feature, or a file named or typed as
+    `.osh` (such as `.osh.opl`, or **-r osh.opl** for stdin). Otherwise the
+    import fails before it writes any data. The earlier versions of nodes
+    and ways in the file fill the history tables. A history file must not
+    hold relations: the import fails at the first one. A history file with one version per object is accepted,
+    and history starts empty. Updates (**\--append**) read change files and
+    are not affected.
+
+Lua table options
+:   `history = true|false` turns history on or off for one table, overriding
+    **\--history**. History can only be turned on for a table by a new
+    import. `history_indexes` takes a list of index definitions, like
+    `indexes`, built on the history table on top of its own indexes (on
+    `validity` with the geometry, on the ids and on `valid_to`); they can't
+    be unique. `partition` and `history_partition` partition the table and
+    its history table by a column, with `by = 'range'` and an `interval` of
+    `day`, `week`, `month` or `year`, or `by = 'hash'` and a `count` from 2
+    to 1024. `partition` needs PostgreSQL 13 or later.
 
 # SEE ALSO
 

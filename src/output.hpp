@@ -21,6 +21,8 @@
 #include "osmtypes.hpp"
 #include "output-requirements.hpp"
 
+#include <string>
+
 class db_copy_thread_t;
 class properties_t;
 class thread_pool_t;
@@ -91,7 +93,26 @@ public:
     virtual void select_relation_members(osmid_t) {}
 
     virtual void node_add(osmium::Node const &node) = 0;
+
+    /**
+     * Process an earlier version of a node on a create from a history file.
+     * It was valid until valid_to, the timestamp of the next version.
+     */
+    virtual void node_add_history(osmium::Node const & /*node*/,
+                                  osmium::Timestamp /*valid_to*/)
+    {}
+
     virtual void way_add(osmium::Way *way) = 0;
+
+    /**
+     * Process an earlier version of a way on a create from a history file.
+     * Its nodes already have the locations of the way's time. It was valid
+     * until valid_to, the timestamp of the next version.
+     */
+    virtual void way_add_history(osmium::Way * /*way*/,
+                                 osmium::Timestamp /*valid_to*/)
+    {}
+
     virtual void relation_add(osmium::Relation const &rel) = 0;
 
     virtual void node_modify(osmium::Node const &node) = 0;
@@ -106,6 +127,9 @@ public:
     {
         return m_output_requirements;
     }
+
+    /// The name of the first table that keeps history, empty if none does.
+    virtual std::string history_table() const { return {}; }
 
 protected:
     /**

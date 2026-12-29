@@ -20,13 +20,26 @@
 #include "format.hpp"
 #include "logging.hpp"
 #include "middle.hpp"
+#include "node-history.hpp"
 #include "options.hpp"
 #include "osmdata.hpp"
 #include "output.hpp"
 #include "util.hpp"
 
+#include <osmium/osm/way.hpp>
+
+namespace {
+
+// A batch of held ways is located with one query when it reaches either
+// limit. They bound the memory for the copies and the query's size.
+constexpr std::size_t max_held_ways = 1000;
+constexpr std::size_t max_held_node_refs = 100000;
+
+} // anonymous namespace
+
 osmdata_t::osmdata_t(std::shared_ptr<middle_t> mid,
-                     std::shared_ptr<output_t> output, options_t const &options)
+                     std::shared_ptr<output_t> output, options_t const &options,
+                     bool history_input)
 : m_mid(std::move(mid)), m_output(std::move(output)),
   m_connection_params(options.connection_params), m_bbox(options.bbox),
   m_num_procs(options.num_procs), m_append(options.append),
@@ -35,7 +48,13 @@ osmdata_t::osmdata_t(std::shared_ptr<middle_t> mid,
     assert(m_mid);
     assert(m_output);
     m_output->start();
+
+    if (history_input) {
+        m_node_history = std::make_unique<node_history_t>(options);
+    }
 }
+
+osmdata_t::~osmdata_t() = default;
 
 void osmdata_t::node(osmium::Node const &node)
 {
@@ -51,6 +70,10 @@ void osmdata_t::node(osmium::Node const &node)
     }
 
     m_mid->node(node);
+
+    if (m_node_history && node.visible()) {
+        m_node_history->add(node);
+    }
 
     if (node.deleted()) {
         m_output->node_delete(node);
@@ -72,10 +95,39 @@ void osmdata_t::node(osmium::Node const &node)
     }
 }
 
+void osmdata_t::earlier_version(osmium::OSMObject &object,
+                                osmium::Timestamp valid_to)
+{
+    if (object.type() == osmium::item_type::way) {
+        assert(m_node_history);
+        hold_way(static_cast<osmium::Way const &>(object), true, valid_to);
+        return;
+    }
+
+    if (object.type() != osmium::item_type::node) {
+        return;
+    }
+
+    auto const &node = static_cast<osmium::Node const &>(object);
+    if (!node.location().valid() ||
+        (m_bbox.valid() && !m_bbox.contains(node.location()))) {
+        return;
+    }
+
+    if (m_node_history) {
+        m_node_history->add(node);
+    }
+    m_output->node_add_history(node, valid_to);
+}
+
 void osmdata_t::after_nodes()
 {
     m_mid->after_nodes();
     m_output->after_nodes();
+
+    if (m_node_history) {
+        m_node_history->after_nodes();
+    }
 
     if (!m_append) {
         return;
@@ -90,6 +142,69 @@ void osmdata_t::after_nodes()
 }
 
 void osmdata_t::way(osmium::Way &way)
+{
+    // The latest version is held, too, so that it is processed after its
+    // earlier versions, as the input orders them.
+    if (m_node_history) {
+        hold_way(way, false, osmium::Timestamp{});
+        return;
+    }
+    add_way(way);
+}
+
+void osmdata_t::hold_way(osmium::Way const &way, bool earlier,
+                         osmium::Timestamp valid_to)
+{
+    m_held_ways_buffer.add_item(way);
+    m_held_ways_buffer.commit();
+    m_held_ways.push_back({valid_to, earlier});
+    m_held_node_refs += way.nodes().size();
+
+    if (m_held_ways.size() >= max_held_ways ||
+        m_held_node_refs >= max_held_node_refs) {
+        flush_held_ways();
+    }
+}
+
+void osmdata_t::flush_held_ways()
+{
+    if (m_held_ways.empty()) {
+        return;
+    }
+
+    std::vector<osmium::Way *> earlier;
+    std::vector<osmium::Way const *> latest;
+    std::vector<osmium::Way *> ways;
+    ways.reserve(m_held_ways.size());
+    auto held = m_held_ways.cbegin();
+    for (auto &way : m_held_ways_buffer.select<osmium::Way>()) {
+        ways.push_back(&way);
+        if (held->earlier) {
+            earlier.push_back(&way);
+        } else if (m_node_history->needs_latest_ways()) {
+            latest.push_back(&way);
+        }
+        ++held;
+    }
+
+    m_node_history->locate(earlier, latest);
+
+    held = m_held_ways.cbegin();
+    for (auto *way : ways) {
+        if (held->earlier) {
+            m_output->way_add_history(way, held->valid_to);
+        } else {
+            add_way(*way);
+        }
+        ++held;
+    }
+
+    m_held_ways_buffer.clear();
+    m_held_ways.clear();
+    m_held_node_refs = 0;
+}
+
+void osmdata_t::add_way(osmium::Way &way)
 {
     m_mid->way(way);
 
@@ -115,8 +230,17 @@ void osmdata_t::way(osmium::Way &way)
 
 void osmdata_t::after_ways()
 {
+    if (m_node_history) {
+        flush_held_ways();
+    }
+
     m_mid->after_ways();
     m_output->after_ways();
+
+    if (m_node_history) {
+        m_node_history->finish();
+        m_node_history.reset();
+    }
 
     if (!m_append) {
         return;
