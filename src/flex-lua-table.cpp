@@ -621,6 +621,39 @@ void check_history_names(std::vector<flex_table_t> const &tables,
     }
 }
 
+void setup_flex_table_history_indexes(lua_State *lua_state,
+                                      flex_table_t *table)
+{
+    lua_getfield(lua_state, -1, "history_indexes");
+    if (lua_isnil(lua_state, -1)) {
+        lua_pop(lua_state, 1);
+        return;
+    }
+
+    if (!table->has_history()) {
+        throw fmt_error("Table '{}' sets 'history_indexes' but has no"
+                        " history.",
+                        table->name());
+    }
+
+    if (lua_type(lua_state, -1) != LUA_TTABLE || !luaX_is_array(lua_state)) {
+        throw fmt_error("The 'history_indexes' field in definition of"
+                        " table '{}' is not an array.",
+                        table->name());
+    }
+
+    luaX_for_each(lua_state, [&]() {
+        if (!lua_istable(lua_state, -1)) {
+            throw std::runtime_error{"The entries in the 'history_indexes'"
+                                     " array must be Lua tables."};
+        }
+
+        flex_lua_setup_index(lua_state, table, true);
+    });
+
+    lua_pop(lua_state, 1); // "history_indexes"
+}
+
 void setup_flex_table_partitions(lua_State *lua_state, flex_table_t *table)
 {
     table->set_partition(
@@ -667,6 +700,7 @@ int setup_flex_table(lua_State *lua_state, std::vector<flex_table_t> *tables,
     setup_flex_table_indexes(lua_state, &new_table, updatable);
     setup_flex_table_history(lua_state, &new_table, default_history);
     check_history_names(*tables, new_table);
+    setup_flex_table_history_indexes(lua_state, &new_table);
     setup_flex_table_partitions(lua_state, &new_table);
 
     void *ptr = lua_newuserdata(lua_state, sizeof(std::size_t));

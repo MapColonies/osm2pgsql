@@ -257,6 +257,14 @@ public:
 
     flex_index_t &add_index(std::string method);
 
+    /// Indexes from the Lua 'history_indexes' field, built on the history table.
+    std::vector<flex_index_t> const &history_indexes() const noexcept
+    {
+        return m_history_indexes;
+    }
+
+    flex_index_t &add_history_index(std::string method);
+
     void set_always_build_id_index() noexcept
     {
         m_always_build_id_index = true;
@@ -316,6 +324,12 @@ private:
      * The indexes defined on this table. Does not include the id index.
      */
     std::vector<flex_index_t> m_indexes;
+
+    /**
+     * The indexes defined for the history table in the Lua config, built in
+     * addition to the ones build_sql_create_history_indexes() returns.
+     */
+    std::vector<flex_index_t> m_history_indexes;
 
     /**
      * Index of the (first) geometry column in m_columns. Default means no

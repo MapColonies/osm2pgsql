@@ -575,6 +575,11 @@ flex_index_t &flex_table_t::add_index(std::string method)
     return m_indexes.emplace_back(std::move(method));
 }
 
+flex_index_t &flex_table_t::add_history_index(std::string method)
+{
+    return m_history_indexes.emplace_back(std::move(method));
+}
+
 bool flex_table_t::has_columns_with_expire() const noexcept
 {
     return std::any_of(m_columns.cbegin(), m_columns.cend(),
@@ -812,6 +817,12 @@ void table_connection_t::stop(pg_conn_t const &db_connection, bool updateable,
         for (auto const &sql : table().build_sql_create_history_indexes()) {
             db_connection.exec(sql);
         }
+    }
+
+    for (auto const &index : table().history_indexes()) {
+        log_info("Creating index on table '{}' {}...", table().history_name(),
+                 index.columns());
+        db_connection.exec(index.create_index(table().full_history_name()));
     }
 
     if ((table().always_build_id_index() || updateable) &&

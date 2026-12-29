@@ -19,6 +19,11 @@
 struct lua_State;
 class flex_table_t;
 
-void flex_lua_setup_index(lua_State *lua_state, flex_table_t *table);
+/**
+ * Add the index defined by the Lua table on top of the stack to the table,
+ * or to its history table if for_history is set.
+ */
+void flex_lua_setup_index(lua_State *lua_state, flex_table_t *table,
+                          bool for_history = false);
 
 #endif // OSM2PGSQL_FLEX_LUA_INDEX_HPP

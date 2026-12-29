@@ -18,16 +18,21 @@
 
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
 
 void check_and_add_column(flex_table_t const &table,
                           std::vector<std::string> *columns,
-                          char const *column_name)
+                          char const *column_name, bool for_history)
 {
+    // The history table has two columns of its own on top of the table's.
+    bool const history_only =
+        for_history && (std::string_view{column_name} == "valid_to" ||
+                         std::string_view{column_name} == "validity");
     auto const *column = util::find_by_name(table.columns(), column_name);
-    if (!column) {
+    if (!column && !history_only) {
         throw fmt_error("Unknown column '{}' in table '{}'.", column_name,
                         table.name());
     }
@@ -36,7 +41,7 @@ void check_and_add_column(flex_table_t const &table,
 
 void check_and_add_columns(flex_table_t const &table,
                            std::vector<std::string> *columns,
-                           lua_State *lua_state)
+                           lua_State *lua_state, bool for_history)
 {
     if (!luaX_is_array(lua_state)) {
         throw std::runtime_error{
@@ -48,13 +53,15 @@ void check_and_add_columns(flex_table_t const &table,
             throw std::runtime_error{
                 "The entries in the 'column' array must be strings."};
         }
-        check_and_add_column(table, columns, lua_tostring(lua_state, -1));
+        check_and_add_column(table, columns, lua_tostring(lua_state, -1),
+                             for_history);
     });
 }
 
 } // anonymous namespace
 
-void flex_lua_setup_index(lua_State *lua_state, flex_table_t *table)
+void flex_lua_setup_index(lua_State *lua_state, flex_table_t *table,
+                          bool for_history)
 {
     // get method
     char const *const method =
@@ -63,16 +70,18 @@ void flex_lua_setup_index(lua_State *lua_state, flex_table_t *table)
         throw fmt_error("Unknown index method '{}'.", method);
     }
     lua_pop(lua_state, 1);
-    auto &index = table->add_index(method);
+    auto &index = for_history ? table->add_history_index(method)
+                              : table->add_index(method);
 
     // get columns
     std::vector<std::string> columns;
     lua_getfield(lua_state, -1, "column");
     if (lua_isstring(lua_state, -1)) {
-        check_and_add_column(*table, &columns, lua_tostring(lua_state, -1));
+        check_and_add_column(*table, &columns, lua_tostring(lua_state, -1),
+                             for_history);
         index.set_columns(columns);
     } else if (lua_istable(lua_state, -1)) {
-        check_and_add_columns(*table, &columns, lua_state);
+        check_and_add_columns(*table, &columns, lua_state, for_history);
         if (columns.empty()) {
             throw std::runtime_error{
                 "The 'column' field in an index definition can not be an "
@@ -107,9 +116,10 @@ void flex_lua_setup_index(lua_State *lua_state, flex_table_t *table)
     lua_getfield(lua_state, -1, "include");
     if (lua_isstring(lua_state, -1)) {
         check_and_add_column(*table, &include_columns,
-                             lua_tostring(lua_state, -1));
+                             lua_tostring(lua_state, -1), for_history);
     } else if (lua_istable(lua_state, -1)) {
-        check_and_add_columns(*table, &include_columns, lua_state);
+        check_and_add_columns(*table, &include_columns, lua_state,
+                              for_history);
     } else if (!lua_isnil(lua_state, -1)) {
         throw std::runtime_error{
             "The 'include' field in an index definition must contain a "
@@ -133,6 +143,12 @@ void flex_lua_setup_index(lua_State *lua_state, flex_table_t *table)
     index.set_is_unique(luaX_get_table_bool(lua_state, "unique", -1,
                                             "Index definition", false));
     lua_pop(lua_state, 1);
+    if (for_history && index.is_unique()) {
+        throw fmt_error("Index on the history of table '{}' can not be"
+                        " unique: the history keeps several versions of the"
+                        " same object.",
+                        table->name());
+    }
 
     // get where condition
     index.set_where_condition(
