@@ -16,12 +16,16 @@
  * It contains the osmdata_t class.
  */
 
+#include <cstddef>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <osmium/fwd.hpp>
 #include <osmium/handler.hpp>
+#include <osmium/memory/buffer.hpp>
 #include <osmium/osm/box.hpp>
+#include <osmium/osm/timestamp.hpp>
 
 #include "idlist.hpp"
 #include "osmtypes.hpp"
@@ -61,7 +65,8 @@ public:
     /**
      * Process an earlier version of a node or way on a create from a history
      * file. It was valid until valid_to, the timestamp of the next version.
-     * A way gets the locations its nodes had at its own timestamp.
+     * A way gets the locations its nodes had at its own timestamp. Ways are
+     * held back and located in batches, see hold_way().
      */
     void earlier_version(osmium::OSMObject &object, osmium::Timestamp valid_to);
 
@@ -92,6 +97,21 @@ private:
      * append mode.
      */
     void process_dependents();
+
+    /// Add the latest version of a way to the middle and the output.
+    void add_way(osmium::Way &way);
+
+    /**
+     * On a create from a history file, every way version, earlier or latest,
+     * is held back here, so that the node locations of many earlier versions
+     * are fetched with one query. The ways are processed in their input
+     * order when the batch is full and when the ways end.
+     */
+    void hold_way(osmium::Way const &way, bool earlier,
+                  osmium::Timestamp valid_to);
+
+    /// Locate and process the ways held back by hold_way().
+    void flush_held_ways();
 
     /**
      * In append mode all new and changed nodes will be added to this. After
@@ -127,6 +147,19 @@ private:
 
     /// Every node version, on a create with --history (else nullptr).
     std::unique_ptr<node_history_t> m_node_history;
+
+    /// A way held back by hold_way(), in the same order as in the buffer.
+    struct held_way_t
+    {
+        osmium::Timestamp valid_to;
+        bool earlier;
+    };
+
+    /// Copies of the held ways: the input buffer they came from is reused.
+    osmium::memory::Buffer m_held_ways_buffer{
+        1024UL * 1024UL, osmium::memory::Buffer::auto_grow::yes};
+    std::vector<held_way_t> m_held_ways;
+    std::size_t m_held_node_refs = 0;
 
     connection_params_t m_connection_params;
 

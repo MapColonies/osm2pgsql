@@ -23,6 +23,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 struct options_t;
 
@@ -53,21 +54,19 @@ public:
     void after_nodes();
 
     /**
-     * Set the locations of the way's nodes to those of the node versions
-     * current at the way's timestamp, and note the node versions changed
-     * together with the way.
+     * Set the locations of the nodes of the earlier way versions to those of
+     * the node versions current at each way's timestamp, and note the node
+     * versions changed together with the earlier and the latest ways. One
+     * query does it all.
      */
-    void locate(osmium::Way *way);
+    void locate(std::vector<osmium::Way *> const &earlier,
+                std::vector<osmium::Way const *> const &latest);
 
     /**
-     * Does the latest version of every way have to be passed to
-     * note_changed_with()? Not with a database middle, which is read once
-     * in finish() instead.
+     * Do the latest versions of ways have to be passed to locate()? Not with
+     * a database middle, which is read once in finish() instead.
      */
     bool needs_latest_ways() const noexcept { return m_middle_ways.empty(); }
-
-    /// Note the node versions changed together with the way.
-    void note_changed_with(osmium::Way const &way);
 
     /**
      * Warn about node versions changed without a new version of a way using

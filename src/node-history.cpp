@@ -12,24 +12,39 @@
 #include "format.hpp"
 #include "logging.hpp"
 #include "options.hpp"
-#include "util.hpp"
 
 #include <osmium/osm/node.hpp>
-#include <osmium/osm/types_from_string.hpp>
 #include <osmium/osm/way.hpp>
 
 #include <cstdlib>
-#include <unordered_map>
+#include <iterator>
+#include <utility>
 
 namespace {
 
-std::string way_node_ids(osmium::Way const &way)
+/**
+ * Add the node ids of the way to the ids array and the way's timestamp, once
+ * per node, to the timestamps array. Both are in PostgreSQL array syntax
+ * without the braces.
+ */
+void add_way_nodes(osmium::Way const &way, std::string *ids, std::string *ts)
 {
-    util::string_joiner_t ids{',', '\0', '{', '}'};
+    auto const timestamp = way.timestamp().seconds_since_epoch();
     for (auto const &node_ref : way.nodes()) {
-        ids.add(fmt::to_string(node_ref.ref()));
+        fmt::format_to(std::back_inserter(*ids), "{},", node_ref.ref());
+        fmt::format_to(std::back_inserter(*ts), "{},", timestamp);
     }
-    return ids();
+}
+
+/// Turn the list built by add_way_nodes() into a PostgreSQL array.
+std::string as_array(std::string list)
+{
+    if (list.empty()) {
+        return "{}";
+    }
+    list.back() = '}';
+    list.insert(0, 1, '{');
+    return list;
 }
 
 } // anonymous namespace
@@ -87,49 +102,62 @@ void node_history_t::after_nodes()
     m_db_connection.exec("CREATE INDEX ON {} (id, ts)", m_table);
     m_db_connection.exec("ANALYZE {}", m_table);
 
-    // A node version with the way's timestamp was changed together with the
-    // way.
-    auto const note = fmt::format("UPDATE {} SET changed_with_way = true"
-                                  " WHERE id = ANY($1::int8[])"
-                                  " AND ts = $2::int8 AND NOT changed_with_way",
-                                  m_table);
-    m_db_connection.prepare("note_changed_with_way", "{}", note);
-    m_db_connection.prepare("locate_way_nodes",
-                            "WITH c AS ({0})"
-                            " SELECT DISTINCT ON (id) id, x, y FROM {1}"
-                            " WHERE id = ANY($1::int8[]) AND ts <= $2::int8"
-                            " ORDER BY id, ts DESC, version DESC",
-                            note, m_table);
+    // A node version with a way's timestamp was changed together with the
+    // way. Each node ref of an earlier way gets the node version current at
+    // the way's timestamp, in the order of the refs.
+    m_db_connection.prepare(
+        "locate_way_nodes",
+        "WITH c AS (UPDATE {0} v SET changed_with_way = true"
+        " FROM (SELECT DISTINCT id, ts FROM unnest($3::int8[], $4::int8[])"
+        " AS n(id, ts)) n"
+        " WHERE v.id = n.id AND v.ts = n.ts AND NOT v.changed_with_way)"
+        " SELECT l.x, l.y FROM unnest($1::int8[], $2::int8[])"
+        " WITH ORDINALITY AS r(id, ts, ord)"
+        " LEFT JOIN LATERAL (SELECT x, y FROM {0} v"
+        " WHERE v.id = r.id AND v.ts <= r.ts"
+        " ORDER BY v.ts DESC, v.version DESC LIMIT 1) l ON true"
+        " ORDER BY r.ord",
+        m_table);
 }
 
-void node_history_t::locate(osmium::Way *way)
+void node_history_t::locate(std::vector<osmium::Way *> const &earlier,
+                            std::vector<osmium::Way const *> const &latest)
 {
+    if (earlier.empty() && latest.empty()) {
+        return;
+    }
+
+    std::string locate_ids;
+    std::string locate_ts;
+    for (auto const *way : earlier) {
+        add_way_nodes(*way, &locate_ids, &locate_ts);
+    }
+    std::string note_ids = locate_ids;
+    std::string note_ts = locate_ts;
+    for (auto const *way : latest) {
+        add_way_nodes(*way, &note_ids, &note_ts);
+    }
+
     auto const res = m_db_connection.exec_prepared(
-        "locate_way_nodes", way_node_ids(*way),
-        way->timestamp().seconds_since_epoch());
+        "locate_way_nodes", as_array(std::move(locate_ids)),
+        as_array(std::move(locate_ts)), as_array(std::move(note_ids)),
+        as_array(std::move(note_ts)));
 
-    std::unordered_map<osmid_t, osmium::Location> locations;
-    for (int i = 0; i < res.num_tuples(); ++i) {
-        locations.emplace(
-            osmium::string_to_object_id(res.get_value(i, 0)),
-            osmium::Location{
-                static_cast<int32_t>(
-                    std::strtol(res.get_value(i, 1), nullptr, 10)),
-                static_cast<int32_t>(
-                    std::strtol(res.get_value(i, 2), nullptr, 10))});
+    int row = 0;
+    for (auto *way : earlier) {
+        for (auto &node_ref : way->nodes()) {
+            if (res.is_null(row, 0)) {
+                node_ref.set_location(osmium::Location{});
+            } else {
+                node_ref.set_location(osmium::Location{
+                    static_cast<int32_t>(
+                        std::strtol(res.get_value(row, 0), nullptr, 10)),
+                    static_cast<int32_t>(
+                        std::strtol(res.get_value(row, 1), nullptr, 10))});
+            }
+            ++row;
+        }
     }
-
-    for (auto &node_ref : way->nodes()) {
-        auto const it = locations.find(node_ref.ref());
-        node_ref.set_location(it == locations.end() ? osmium::Location{}
-                                                    : it->second);
-    }
-}
-
-void node_history_t::note_changed_with(osmium::Way const &way)
-{
-    m_db_connection.exec_prepared("note_changed_with_way", way_node_ids(way),
-                                  way.timestamp().seconds_since_epoch());
 }
 
 void node_history_t::finish()
