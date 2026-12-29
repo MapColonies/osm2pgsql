@@ -21,6 +21,8 @@
 #include "osmtypes.hpp"
 #include "output-requirements.hpp"
 
+#include <string>
+
 class db_copy_thread_t;
 class properties_t;
 class thread_pool_t;
@@ -125,6 +127,9 @@ public:
     {
         return m_output_requirements;
     }
+
+    /// The name of the first table that keeps history, empty if none does.
+    virtual std::string history_table() const { return {}; }
 
 protected:
     /**

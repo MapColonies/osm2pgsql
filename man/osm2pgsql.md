@@ -196,7 +196,8 @@ mandatory for short options too.
 \--history
 :   Keep history for every **flex** table that has ids and does not set
     `history` itself. Set `history = false` in a table definition to leave it
-    out. Needs **\--extra-attributes**. The setting is stored in the
+    out. Needs **\--extra-attributes**, and a new import needs a history
+    file as input. The setting is stored in the
     database on import and used again on every update, so it does not have
     to be repeated with **\--append**. It can't be added later: an
     **\--append** with **\--history** on a database imported without it
@@ -323,12 +324,16 @@ New imports
 :   A new import (**\--create**, the default) drops each `<table>_history`
     with its table, so all history gathered so far is lost. The drop is
     `CASCADE`, so it also drops every view on the table or its history
-    table. An input file with several versions of each object, such as an
-    OSM history file (`.osh.pbf`) sorted by type, id and version, fills the
-    history tables from the earlier versions of nodes and ways. Earlier
-    versions of relations are not read, so tables built from relations get
-    no history from the file. With one version per object, history starts
-    empty.
+    table. If any table has history, every input file must be an OSM
+    history file sorted by type, id and version: a PBF file whose header
+    has the `HistoricalInformation` feature, or a file named or typed as
+    `.osh` (such as `.osh.opl`, or **-r osh.opl** for stdin). Otherwise the
+    import fails before it writes any data. The earlier versions of nodes
+    and ways in the file fill the history tables. Earlier versions of
+    relations are not read, so tables built from relations get no history
+    from the file. A history file with one version per object is accepted,
+    and history starts empty. Updates (**\--append**) read change files and
+    are not affected.
 
 Lua table options
 :   `history = true|false` turns history on or off for one table, overriding

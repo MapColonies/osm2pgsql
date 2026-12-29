@@ -85,7 +85,7 @@ Feature: History filled on create equals history built by appends
         # n10 v2 and w20 v4 change nothing the Lua writes. n3 moves with w20 v2, then
         # is reused at a new position by w21 when w20 v3 drops it. n10 and
         # w21 are deleted at the end.
-        Given the OSM data
+        Given the OSM history data
             """
             n1 v1 dV t2024-01-01T00:00:00Z x0 y0
             n2 v1 dV t2024-01-01T00:00:00Z x1 y0
@@ -114,7 +114,7 @@ Feature: History filled on create equals history built by appends
         When executing the SQL statement keep_backfill
 
         # The same versions, one state at a time.
-        Given the OSM data
+        Given the OSM history data
             """
             n1 v1 dV t2024-01-01T00:00:00Z x0 y0
             n2 v1 dV t2024-01-01T00:00:00Z x1 y0

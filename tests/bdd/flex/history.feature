@@ -22,7 +22,7 @@ Feature: History tables keep superseded versions
               FROM osm2pgsql_test_points_history h
               JOIN osm2pgsql_test_points b USING (node_id)
             """
-        And the OSM data
+        And the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             n11 v1 dV t2024-01-01T00:00:00Z Tname=other x11.0 y11.0

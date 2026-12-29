@@ -26,7 +26,7 @@ Feature: History of tables with several rows per object
                 parts:insert({ part = 'b', name = object.tags.b })
             end
             """
-        And the OSM data
+        And the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Ta=1,b=1 x10.0 y10.0
             """
@@ -60,7 +60,7 @@ Feature: History of tables with several rows per object
                 points:insert({ tags = object.tags })
             end
             """
-        And the OSM data
+        And the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             """

@@ -38,7 +38,7 @@ Feature: Create with --history fills point history from earlier versions
             """
 
     Scenario: Earlier versions of a node become history rows
-        Given the OSM data
+        Given the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             n10 v2 dV t2024-02-01T00:00:00Z Tname=two x10.0 y10.0
@@ -56,7 +56,7 @@ Feature: Create with --history fills point history from earlier versions
             | 10      | two  | POINT(11 10) | 2024-03-01 |
 
     Scenario: A version that changes nothing the Lua writes adds no history row
-        Given the OSM data
+        Given the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             n10 v2 dV t2024-02-01T00:00:00Z Tname=one,note=x x10.0 y10.0
@@ -74,7 +74,7 @@ Feature: Create with --history fills point history from earlier versions
             | 10      | two  | POINT(10 10) | 2024-03-01 |
 
     Scenario: A version that writes no row ends the previous row
-        Given the OSM data
+        Given the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             n10 v2 dV t2024-02-01T00:00:00Z x10.0 y10.0
@@ -91,7 +91,7 @@ Feature: Create with --history fills point history from earlier versions
             | 10      | one  | POINT(10 10) | 2024-03-01 |
 
     Scenario: A deleted node has only history rows, the last closed at the deletion
-        Given the OSM data
+        Given the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             n10 v2 dV t2024-02-01T00:00:00Z Tname=two x10.0 y10.0
@@ -107,7 +107,7 @@ Feature: Create with --history fills point history from earlier versions
         And table osm2pgsql_test_points has 0 rows
 
     Scenario: A table without history gets nothing from earlier versions
-        Given the OSM data
+        Given the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             n10 v2 dV t2024-02-01T00:00:00Z Tname=two x10.0 y10.0
@@ -122,7 +122,7 @@ Feature: Create with --history fills point history from earlier versions
             | 10      | two  |
 
     Scenario: An append after the backfill closes the live row at the new version
-        Given the OSM data
+        Given the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             n10 v2 dV t2024-02-01T00:00:00Z Tname=two x10.0 y10.0
@@ -147,7 +147,7 @@ Feature: Create with --history fills point history from earlier versions
             | 10      | three | POINT(10 10) | 2024-03-01 |
 
     Scenario: A later version with an older timestamp ends the earlier one where it began
-        Given the OSM data
+        Given the OSM history data
             """
             n10 v1 dV t2024-02-01T00:00:00Z Tname=one x10.0 y10.0
             n10 v2 dV t2024-01-01T00:00:00Z Tname=two x10.0 y10.0

@@ -42,8 +42,9 @@ struct options_t;
 class osmdata_t : public osmium::handler::Handler
 {
 public:
+    /// history_input: a create reads a history file into history tables.
     osmdata_t(std::shared_ptr<middle_t> mid, std::shared_ptr<output_t> output,
-              options_t const &options);
+              options_t const &options, bool history_input = false);
 
     osmdata_t(osmdata_t const &) = delete;
     osmdata_t &operator=(osmdata_t const &) = delete;

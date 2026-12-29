@@ -46,12 +46,8 @@ void show_memory_usage()
 
 file_info run(options_t const &options, properties_t *properties)
 {
-    // A create with --history may read every version of an object.
-    bool const multiple_versions = !options.append && options.history;
-
-    auto const files =
-        prepare_input_files(options.input_files, options.input_format,
-                            options.append, multiple_versions);
+    auto const files = prepare_input_files(
+        options.input_files, options.input_format, options.append);
 
     auto thread_pool = std::make_shared<thread_pool_t>(
         options.parallel_indexing ? options.num_procs : 1U);
@@ -65,12 +61,22 @@ file_info run(options_t const &options, properties_t *properties)
 
     middle->set_requirements(output->get_requirements());
 
+    // Which tables keep history is only known once the config is loaded. A
+    // create with history reads every version of an object from history
+    // files, so a history table is never filled from a single snapshot.
+    bool multiple_versions = false;
+    if (!options.append) {
+        auto const history_table = output->history_table();
+        check_create_input(files, history_table);
+        multiple_versions = !history_table.empty();
+    }
+
     if (!options.append) {
         properties->init_table();
     }
     properties->store();
 
-    osmdata_t osmdata{middle, output, options};
+    osmdata_t osmdata{middle, output, options, multiple_versions};
 
     // Processing: In this phase the input file(s) are read and parsed,
     // populating some of the tables.

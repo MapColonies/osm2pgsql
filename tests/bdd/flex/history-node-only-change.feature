@@ -17,7 +17,7 @@ Feature: A node change without its way is reported
                 lines:insert({ name = object.tags.name, geom = object:as_linestring() })
             end
             """
-        And the OSM data
+        And the OSM history data
             """
             n1 v1 dV t2024-01-01T00:00:00Z x10.0 y10.0
             n2 v1 dV t2024-01-01T00:00:00Z x10.1 y10.0

@@ -252,7 +252,7 @@ public:
                 log_info("Input holds several versions of objects:"
                          " filling history from it.");
             } else {
-                log_info("Input holds one version per object:"
+                log_info("History file holds one version per object:"
                          " history starts empty.");
             }
         }
@@ -408,12 +408,34 @@ file_info process_multiple_files(std::vector<osmium::io::File> const &files,
     return finfo;
 }
 
+/**
+ * A history file is named or typed as one (.osh, -r osh.opl), or is a PBF
+ * whose header has the HistoricalInformation feature. Only PBF headers are
+ * read: in XML and o5m the header flag marks change files, not history.
+ */
+bool is_history_file(osmium::io::File const &file)
+{
+    if (file.has_multiple_object_versions()) {
+        return true;
+    }
+
+    // Stdin can't be read twice.
+    if (file.format() != osmium::io::file_format::pbf ||
+        file.filename().empty()) {
+        return false;
+    }
+
+    osmium::io::Reader reader{file, osmium::osm_entity_bits::nothing};
+    bool const history = reader.header().has_multiple_object_versions();
+    reader.close();
+    return history;
+}
+
 } // anonymous namespace
 
 std::vector<osmium::io::File>
 prepare_input_files(std::vector<std::string> const &input_files,
-                    std::string const &input_format, bool append,
-                    bool multiple_versions)
+                    std::string const &input_format, bool append)
 {
     std::vector<osmium::io::File> files;
 
@@ -429,12 +451,11 @@ prepare_input_files(std::vector<std::string> const &input_files,
             throw fmt_error("Unknown file format '{}'.", input_format);
         }
 
-        // A history file may be read by a create with --history, a change
-        // file never.
+        // History files are checked in check_create_input(), once the
+        // config has said which tables keep history.
         bool const change_file = file.is_true("xml_change_format") ||
                                  file.is_true("o5c_change_format");
-        if (!append && (change_file || (!multiple_versions &&
-                                        file.has_multiple_object_versions()))) {
+        if (!append && change_file) {
             throw std::runtime_error{
                 "Reading an OSM change file only works in append mode."};
         }
@@ -445,6 +466,28 @@ prepare_input_files(std::vector<std::string> const &input_files,
     }
 
     return files;
+}
+
+void check_create_input(std::vector<osmium::io::File> const &files,
+                        std::string const &history_table)
+{
+    for (auto const &file : files) {
+        if (history_table.empty()) {
+            if (file.has_multiple_object_versions()) {
+                throw std::runtime_error{
+                    "Reading an OSM change file only works in append mode."};
+            }
+            continue;
+        }
+
+        if (!is_history_file(file)) {
+            throw fmt_error(
+                "Table '{}' has history, so a new import needs a history file"
+                " (PBF with the HistoricalInformation header, or an .osh"
+                " file). '{}' is not one.",
+                history_table, file.filename().empty() ? "-" : file.filename());
+        }
+    }
 }
 
 file_info process_files(std::vector<osmium::io::File> const &files,

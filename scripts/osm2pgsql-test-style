@@ -167,6 +167,7 @@ def hook_before_scenario(context, scenario):
     context.db = use_fixture(test_db, context)
     context.import_file = None
     context.import_data = None
+    context.import_history = False
     context.osm2pgsql_params = {'-d': context.user_args.test_db}
     context.osm2pgsql_returncode = None
     context.workdir = use_fixture(working_directory, context)
@@ -415,14 +416,38 @@ def osm_set_import_file(context, osm_file):
         context.import_file = (basedir / osm_file).resolve()
 
 
-@given("the OSM data")
-def osm_define_data(context):
+@given("the OSM (?P<history>history )?data")
+def osm_define_data(context, history):
     assert context.import_file is None, \
         "Inline data cannot be used together with an import file."
+    if history:
+        # Read as an .osh file, which a create with history needs.
+        context.import_history = True
     if context.text.strip():
         context.append_osm_data(context.nodes.add_coordinates(context.text.split('\n')))
     else:
         context.append_osm_data([])
+
+
+@given("the OSM data as a PBF file(?P<history> with the HistoricalInformation header)?")
+def osm_write_pbf(context, history):
+    """ Use the OSM data given so far as input, written to a PBF file. The
+        file name doesn't mark it as history, only the header can.
+    """
+    import osmium
+
+    assert context.import_data is not None, "No OSM data given."
+    opl = context.workdir / 'data.osh.opl'
+    opl.write_text('\n'.join(sorted(context.import_data.values(), key=opl_sort)) + '\n')
+    pbf = context.workdir / 'data.pbf'
+    fmt = 'pbf,history=true' if history else 'pbf'
+    with osmium.SimpleWriter(osmium.io.File(str(pbf), fmt), overwrite=True) as writer:
+        for obj in osmium.FileProcessor(osmium.io.File(str(opl), 'osh.opl')):
+            writer.add(obj)
+
+    context.import_data = None
+    context.import_history = False
+    context.import_file = pbf
 
 
 @given("the OSM data format string")
@@ -513,7 +538,8 @@ def execute_osm2pgsql(context, output):
     if context.import_data is not None:
         data_stdin = '\n'.join(sorted(context.import_data.values(), key=opl_sort)).encode('utf-8')
         context.import_data = None
-        cmdline.extend(('-r', 'opl', '-'))
+        cmdline.extend(('-r', 'osh.opl' if context.import_history else 'opl', '-'))
+        context.import_history = False
     else:
         assert context.import_file is not None, "No input data given."
         cmdline.append(str(context.import_file))

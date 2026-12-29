@@ -54,20 +54,26 @@ type_id check_input(type_id const &last, osmium::OSMObject const &object,
 
 /**
  * Prepare input file(s). Does format checks as far as this is possible
- * without actually opening the files. With multiple_versions (a create with
- * --history) files holding several versions of an object are accepted.
+ * without actually opening the files.
  */
 std::vector<osmium::io::File>
 prepare_input_files(std::vector<std::string> const &input_files,
-                    std::string const &input_format, bool append,
-                    bool multiple_versions);
+                    std::string const &input_format, bool append);
+
+/**
+ * Check the input files of a create. If history_table is set (the name of a
+ * table that keeps history) every file must be a history file, otherwise no
+ * file may be one. Reads the header of PBF files.
+ */
+void check_create_input(std::vector<osmium::io::File> const &files,
+                        std::string const &history_table);
 
 /**
  * Process the specified OSM files (stage 1a).
  *
- * With multiple_versions (a create with --history) the input may hold several
- * versions of an object, sorted by version. Only the latest version of each
- * object is processed, and only if it is visible.
+ * With multiple_versions (a create from history files) the input may hold
+ * several versions of an object, sorted by version. Only the latest version
+ * of each object is processed, and only if it is visible.
  */
 file_info process_files(std::vector<osmium::io::File> const &files,
                         osmdata_t *osmdata, bool append,

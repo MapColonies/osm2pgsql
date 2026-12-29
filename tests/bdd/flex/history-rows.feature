@@ -27,7 +27,7 @@ Feature: What history keeps of each change
                 points:insert({ name = object.tags.name, geom = object:as_point() })
             end
             """
-        And the OSM data
+        And the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             """
@@ -81,7 +81,7 @@ Feature: What history keeps of each change
                 points:insert({ name = object.tags.name, geom = object:as_point() })
             end
             """
-        And the OSM data
+        And the OSM history data
             """
             n10 v2 dV t2024-02-01T00:00:00Z Tname=two x10.0 y10.0
             """
@@ -152,7 +152,7 @@ Feature: What history keeps of each change
                 points:insert({ name = object.tags.name })
             end
             """
-        And the OSM data
+        And the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             """

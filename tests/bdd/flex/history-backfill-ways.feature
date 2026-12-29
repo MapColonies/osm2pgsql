@@ -33,7 +33,7 @@ Feature: Create with --history fills way history from earlier versions
             """
 
     Scenario: Earlier versions of a polygon keep the geometry of their own time
-        Given the OSM data
+        Given the OSM history data
             """
             n1 v1 dV t2024-01-01T00:00:00Z x0 y0
             n2 v1 dV t2024-01-01T00:00:00Z x1 y0
@@ -56,7 +56,7 @@ Feature: Create with --history fills way history from earlier versions
             | 20     | b    | POLYGON((0 0,1 0,2 2,0 1,0 0)) | 2024-03-01 |
 
     Scenario: A node reused at a new position leaves earlier geometry unchanged
-        Given the OSM data
+        Given the OSM history data
             """
             n1 v1 dV t2024-01-01T00:00:00Z x0 y0
             n2 v1 dV t2024-01-01T00:00:00Z x1 y0
@@ -81,7 +81,7 @@ Feature: Create with --history fills way history from earlier versions
             | 21     | c    | POLYGON((5 5,6 5,6 6,5 5))   | 2024-02-01 |
 
     Scenario: A deleted way has only history rows
-        Given the OSM data
+        Given the OSM history data
             """
             n1 v1 dV t2024-01-01T00:00:00Z x0 y0
             n2 v1 dV t2024-01-01T00:00:00Z x1 y0
@@ -102,7 +102,7 @@ Feature: Create with --history fills way history from earlier versions
     Scenario: A node moved without a new version of its way logs a warning
         # n2 v2 only changes tags, which changes no way. n10 is not a way
         # node.
-        Given the OSM data
+        Given the OSM history data
             """
             n1 v1 dV t2024-01-01T00:00:00Z x0 y0
             n2 v1 dV t2024-01-01T00:00:00Z x1 y0
@@ -122,7 +122,7 @@ Feature: Create with --history fills way history from earlier versions
             """
 
     Scenario: No node version table is left after the create
-        Given the OSM data
+        Given the OSM history data
             """
             n1 v1 dV t2024-01-01T00:00:00Z x0 y0
             n2 v1 dV t2024-01-01T00:00:00Z x1 y0

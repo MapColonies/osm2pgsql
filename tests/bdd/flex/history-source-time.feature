@@ -27,7 +27,7 @@ Feature: History intervals are measured in source time
                    to_char(valid_to AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS valid_to
               FROM osm2pgsql_test_points_history
             """
-        And the OSM data
+        And the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             """

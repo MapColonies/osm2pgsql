@@ -155,6 +155,8 @@ public:
     void way_delete(osmium::Way *way) override;
     void relation_delete(osmium::Relation const &rel) override;
 
+    std::string history_table() const override;
+
     int app_as_point();
     int app_as_linestring();
     int app_as_polygon();

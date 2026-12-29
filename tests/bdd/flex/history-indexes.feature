@@ -13,7 +13,7 @@ Feature: Indexes on history tables defined in Lua
              WHERE schemaname = 'public'
                AND tablename = 'osm2pgsql_test_points'
             """
-        And the OSM data
+        And the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             """
@@ -81,7 +81,7 @@ Feature: Indexes on history tables defined in Lua
                 points:insert({ name = object.tags.name, geom = object:as_point() })
             end
             """
-        And the OSM data
+        And the OSM history data
             """
             n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
             """

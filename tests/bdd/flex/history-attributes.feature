@@ -67,6 +67,10 @@ Feature: History needs object attributes
                 points:insert({ name = object.tags.name, geom = object:as_point() })
             end
             """
+        And the OSM history data
+            """
+            n10 v1 dV t2024-01-01T00:00:00Z Tname=one x10.0 y10.0
+            """
         When running osm2pgsql flex with parameters
             | --slim | -c | --history | -x |
         Then execution is successful
@@ -137,7 +141,7 @@ Feature: History needs object attributes
                 points:insert({ name = object.tags.name, geom = object:as_point() })
             end
             """
-        And the OSM data
+        And the OSM history data
             """
             n11 v1 dV Tname=two x11.0 y11.0
             """

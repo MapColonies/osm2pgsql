@@ -1183,6 +1183,16 @@ void output_flex_t::node_add(osmium::Node const &node)
     expire_geoms_from_cache();
 }
 
+std::string output_flex_t::history_table() const
+{
+    for (auto const &table : *m_tables) {
+        if (table.has_history()) {
+            return table.name();
+        }
+    }
+    return {};
+}
+
 void output_flex_t::node_add_history(osmium::Node const &node,
                                      osmium::Timestamp valid_to)
 {

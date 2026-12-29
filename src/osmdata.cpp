@@ -27,7 +27,8 @@
 #include "util.hpp"
 
 osmdata_t::osmdata_t(std::shared_ptr<middle_t> mid,
-                     std::shared_ptr<output_t> output, options_t const &options)
+                     std::shared_ptr<output_t> output, options_t const &options,
+                     bool history_input)
 : m_mid(std::move(mid)), m_output(std::move(output)),
   m_connection_params(options.connection_params), m_bbox(options.bbox),
   m_num_procs(options.num_procs), m_append(options.append),
@@ -37,7 +38,7 @@ osmdata_t::osmdata_t(std::shared_ptr<middle_t> mid,
     assert(m_output);
     m_output->start();
 
-    if (!options.append && options.history) {
+    if (history_input) {
         m_node_history = std::make_unique<node_history_t>(options);
     }
 }
