@@ -80,6 +80,9 @@ Feature: History tables keep superseded versions
         And statement history_rows returns exactly
             | node_id | name  |
             | 11      | other |
+        And table osm2pgsql_test_points_history contains exactly
+            | node_id | valid_to IS NOT NULL AND valid_to > valid_from |
+            | 11      | True                                           |
         And table osm2pgsql_test_points contains exactly
             | node_id |
             | 10      |

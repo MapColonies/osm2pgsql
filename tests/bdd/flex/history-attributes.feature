@@ -148,3 +148,75 @@ Feature: History needs object attributes
             """
             Node 11 has no timestamp. History needs the timestamps of the source's versions.
             """
+
+    Scenario: A table that sets history = false gets no history table under --history
+        Given the lua style
+            """
+            local points = osm2pgsql.define_node_table('osm2pgsql_test_points', {
+                { column = 'name', type = 'text' },
+            }, { history = false })
+
+            function osm2pgsql.process_node(object)
+                points:insert({ name = object.tags.name })
+            end
+            """
+        When running osm2pgsql flex with parameters
+            | --slim | -c | --history | -x |
+        Then execution is successful
+        And there are tables osm2pgsql_test_points
+        And there are no tables osm2pgsql_test_points_history
+
+    Scenario: A table without ids is skipped by --history
+        Given the lua style
+            """
+            local labels = osm2pgsql.define_table({
+                name = 'osm2pgsql_test_labels',
+                columns = { { column = 'name', type = 'text' } },
+            })
+
+            function osm2pgsql.process_node(object)
+                labels:insert({ name = object.tags.name })
+            end
+            """
+        When running osm2pgsql flex with parameters
+            | --slim | -c | --history | -x |
+        Then execution is successful
+        And there are tables osm2pgsql_test_labels
+        And there are no tables osm2pgsql_test_labels_history
+
+    Scenario: --history on an update of an import without it fails
+        Given the lua style
+            """
+            local points = osm2pgsql.define_node_table('osm2pgsql_test_points', {
+                { column = 'name', type = 'text' },
+            })
+
+            function osm2pgsql.process_node(object)
+                points:insert({ name = object.tags.name })
+            end
+            """
+        When running osm2pgsql flex with parameters
+            | --slim | -c | -x |
+        Then execution is successful
+
+        Given the OSM data
+            """
+            n10 v2 dV t2024-02-01T00:00:00Z Tname=two x10.0 y10.0
+            """
+        When running osm2pgsql flex with parameters
+            | --slim | -a | --history |
+        Then execution fails
+        And the error output contains
+            """
+            Can not update with --history because original import was without it.
+            """
+
+    Scenario: --history does not work with the pgsql output
+        Given the style file 'default.style'
+        When running osm2pgsql pgsql with parameters
+            | --slim | -c | -x | --history |
+        Then execution fails
+        And the error output contains
+            """
+            Option --history does not work with 'pgsql' output
+            """

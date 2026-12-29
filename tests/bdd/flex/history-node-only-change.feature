@@ -38,3 +38,7 @@ Feature: A node change without its way is reported
             """
             1 version(s) of table 'osm2pgsql_test_lines' were replaced by a different version with the same timestamp and are not kept in history.
             """
+        And table osm2pgsql_test_lines_history has 0 rows
+        And table osm2pgsql_test_lines contains exactly
+            | way_id | geom!geo         |
+            | 20     | 10 10,10.2 10    |

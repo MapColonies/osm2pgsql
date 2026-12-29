@@ -145,3 +145,17 @@ Feature: Create with --history fills point history from earlier versions
         And statement live_rows returns exactly
             | node_id | name  | geom         | valid_from |
             | 10      | three | POINT(10 10) | 2024-03-01 |
+
+    Scenario: A later version with an older timestamp ends the earlier one where it began
+        Given the OSM data
+            """
+            n10 v1 dV t2024-02-01T00:00:00Z Tname=one x10.0 y10.0
+            n10 v2 dV t2024-01-01T00:00:00Z Tname=two x10.0 y10.0
+            """
+        When running osm2pgsql flex with parameters
+            | --slim | -c | -x | --history |
+        Then execution is successful
+        And table osm2pgsql_test_points_history is empty
+        And statement live_rows returns exactly
+            | node_id | name | geom         | valid_from |
+            | 10      | two  | POINT(10 10) | 2024-01-01 |
